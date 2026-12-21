@@ -54,7 +54,50 @@ def get_visitors():
             )
         ]
 
+def approve_visitor(visitor_id):
+    return update_visitor(visitor_id, "PENDING", "APPROVED")
 
+
+def reject_visitor(visitor_id):
+    return update_visitor(visitor_id, "PENDING", "REJECTED")
+
+
+def check_in_visitor(visitor_id):
+    return update_visitor(visitor_id, "APPROVED", "INSIDE")
+
+
+def check_out_visitor(visitor_id):
+    return update_visitor(visitor_id, "INSIDE", "COMPLETED")
+
+
+def update_visitor(visitor_id, old_status, new_status):
+    init_db()
+    now = datetime.now(timezone.utc).isoformat()
+
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        if new_status == "INSIDE":
+            cursor = conn.execute("""
+                UPDATE visitor_entries
+                SET status = ?, entry_time = ?
+                WHERE id = ? AND status = ?
+            """, (new_status, now, visitor_id, old_status))
+
+        elif new_status == "COMPLETED":
+            cursor = conn.execute("""
+                UPDATE visitor_entries
+                SET status = ?, exit_time = ?
+                WHERE id = ? AND status = ?
+            """, (new_status, now, visitor_id, old_status))
+
+        else:
+            cursor = conn.execute("""
+                UPDATE visitor_entries
+                SET status = ?
+                WHERE id = ? AND status = ?
+            """, (new_status, visitor_id, old_status))
+
+        conn.commit()
+        return cursor.rowcount == 1
 if __name__ == "__main__":
     init_db()
     print("Visitor database created successfully!")
