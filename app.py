@@ -1,5 +1,8 @@
-from flask import Flask, render_template, request
-from database import init_db, record_entry
+import os
+import secrets
+
+from flask import Flask, render_template, request, Response
+from database import init_db, record_entry, get_records
 
 app = Flask(__name__)
 
@@ -54,6 +57,37 @@ def faculty():
         """
 
     return render_template("faculty.html")
+
+
+@app.route("/dashboard")
+def dashboard():
+
+    password = os.environ.get("SECURITY_PASSWORD")
+    auth = request.authorization
+
+    if not password:
+        return "Security password is not configured.", 503
+
+    if (
+        not auth
+        or auth.username != "admin"
+        or not secrets.compare_digest(
+            (auth.password or "").encode(),
+            password.encode()
+        )
+    ):
+        return Response(
+            "Security login required",
+            401,
+            {"WWW-Authenticate": 'Basic realm="Security Dashboard"'}
+        )
+
+    records = get_records()
+
+    return Response(
+        render_template("dashboard.html", records=records),
+        headers={"Cache-Control": "no-store"}
+    )
 
 
 if __name__ == "__main__":
