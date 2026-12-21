@@ -218,6 +218,86 @@ document.getElementById("visitorForm")
             translations[lang][4] + ": " + data.department;
 
         result.textContent = message;
+
+const oldSlip = document.getElementById("visitorSlip");
+
+if (oldSlip) oldSlip.remove();
+
+const colors = {
+    "Accounts Department": "#2563eb",
+    "Admission Office": "#16a34a",
+    "Examination Cell": "#9333ea",
+    "Placement Cell": "#ea580c",
+    "Principal Office": "#dc2626",
+    "Stores Department": "#0891b2"
+};
+
+const symbols = {
+    "Accounts Department": "💳",
+    "Admission Office": "🎓",
+    "Examination Cell": "📄",
+    "Placement Cell": "💼",
+    "Principal Office": "🏛️",
+    "Stores Department": "📦"
+};
+
+const slip = document.createElement("div");
+slip.id = "visitorSlip";
+
+slip.style.cssText =
+    "padding:20px;margin-top:20px;border-radius:12px;" +
+    "border:3px solid " +
+    (colors[data.department] || "#64748b");
+
+const details = [
+    "CampusConnect Visitor Slip",
+    "Visitor ID: VIS-" + String(data.visitor_id).padStart(4, "0"),
+    "Name: " + data.name,
+    "Purpose: " + data.purpose,
+    (symbols[data.department] || "ℹ️") + " " + data.department,
+    "Status: Pending Security Approval",
+    "Security Desk → Approval → Destination",
+    "Not valid for entry until approved."
+];
+
+details.forEach(function(detail) {
+    const p = document.createElement("p");
+    p.textContent = detail;
+    slip.appendChild(p);
+});
+
+const printButton = document.createElement("button");
+printButton.textContent = "Print Visitor Slip";
+printButton.onclick = function() {
+    window.print();
+};
+
+slip.appendChild(printButton);
+result.after(slip);
+
+if (!document.getElementById("printStyle")) {
+    const style = document.createElement("style");
+    style.id = "printStyle";
+    style.textContent = `
+        @media print {
+            body * { visibility: hidden; }
+            #visitorSlip, #visitorSlip * {
+                visibility: visible;
+            }
+            #visitorSlip {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            #visitorSlip button {
+                display: none;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
         speak(message);
 
     } catch (error) {
@@ -321,17 +401,31 @@ document.getElementById("language")
 
 
 @visitor_bp.route("/assistant-result", methods=["POST"])
+
 def assistant_result():
+    from visitor_db import register_visitor
+
     name = request.form.get("name", "").strip()
     purpose = request.form.get("purpose", "").strip()
 
     if not name or not purpose:
         return jsonify({"error": "Missing details"}), 400
 
+    if len(name) > 100 or len(purpose) > 300:
+        return jsonify({"error": "Details too long"}), 400
+
+    department = detect_department(purpose)
+
+    visitor_id = register_visitor(
+        name, purpose, department
+    )
+
     return jsonify({
+        "visitor_id": visitor_id,
         "name": name,
         "purpose": purpose,
-        "department": detect_department(purpose)
+        "department": department,
+        "status": "PENDING"
     })
 
 
