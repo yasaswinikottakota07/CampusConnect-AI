@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Security Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+
+    <style>
+        .dashboard {
+            width: 95%;
+            margin: 30px auto;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+        }
+
+        th, td {
+            padding: 15px;
+            border: 1px solid #ddd;
+            text-align: center;
+        }
+
+        th {
+            background: #123b63;
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background: #f1f5f9;
+        }
+
+        .inside {
+            color: green;
+            font-weight: bold;
+        }
+
+        .outside {
+            color: #64748b;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>Security Dashboard</h1>
+        <p>CampusConnect AI</p>
+    </header>
+
+    <div class="dashboard">
+
+        <h2>Total Records: {{ records|length }}</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Person ID</th>
+                    <th>Department</th>
+                    <th>Purpose</th>
+                    <th>Entry Time (UTC)</th>
+                    <th>Exit Time (UTC)</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for record in records %}
+                <tr>
+                    <td>{{ record.id }}</td>
+                    <td>{{ record.name }}</td>
+                    <td>{{ record.category }}</td>
+                    <td>{{ record.person_id or '-' }}</td>
+                    <td>{{ record.department or '-' }}</td>
+                    <td>{{ record.purpose or '-' }}</td>
+                    <td>{{ record.entry_time }}</td>
+                    <td>{{ record.exit_time or '-' }}</td>
+
+                    <td>
+                        {% if record.exit_time %}
+                            <span class="outside">Exited</span>
+                        {% else %}
+                            <span class="inside">Inside Campus</span>
+                        {% endif %}
+                    </td>
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="9">No records available.</td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+        </table>
+
+    </div>
+
+    <footer>
+        <a href="/">Back to Home</a>
+    </footer>
+
+</body>
+</html>
