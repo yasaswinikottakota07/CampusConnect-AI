@@ -17,6 +17,7 @@
             width: 100%;
             border-collapse: collapse;
             background: white;
+            margin-bottom: 35px;
         }
 
         th, td {
@@ -34,14 +35,41 @@
             background: #f1f5f9;
         }
 
-        .inside {
+        .inside, .approved {
             color: green;
             font-weight: bold;
         }
 
-        .outside {
+        .outside, .completed {
             color: gray;
             font-weight: bold;
+        }
+
+        .pending {
+            color: #b45309;
+            font-weight: bold;
+        }
+
+        .rejected {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .summary {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .summary-card {
+            background: white;
+            padding: 20px;
+            min-width: 160px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 3px 12px #00000015;
         }
 
         button {
@@ -51,98 +79,262 @@
             padding: 10px 15px;
             border-radius: 6px;
             cursor: pointer;
+            margin: 3px;
+        }
+
+        .approve-btn {
+            background: #16a34a;
+        }
+
+        .entry-btn {
+            background: #2563eb;
+        }
+
+        .section-title {
+            color: #123b63;
+            margin: 25px 0 15px;
+        }
+
+        .visitor-actions {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
         }
     </style>
 </head>
 
 <body>
 
-    <header>
-        <h1>Security Dashboard</h1>
-        <p>CampusConnect AI</p>
-    </header>
+<header>
+    <h1>Security Dashboard</h1>
+    <p>CampusConnect AI</p>
+</header>
 
-    <div class="dashboard">
+<div class="dashboard">
 
-        <h2>Total Records: {{ records|length }}</h2>
+    <div class="summary">
 
-        <table>
+        <div class="summary-card">
+            <h2>{{ (records|length) + (visitors|length) }}</h2>
+            <p>Total Records</p>
+        </div>
 
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Name</th>
-                    <th>Category</th>
-                    <th>Person ID</th>
-                    <th>Department</th>
-                    <th>Purpose</th>
-                    <th>Entry (UTC)</th>
-                    <th>Exit (UTC)</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
+        <div class="summary-card">
+            <h2>{{ records|length }}</h2>
+            <p>Student & Faculty</p>
+        </div>
 
-            <tbody>
+        <div class="summary-card">
+            <h2>{{ visitors|length }}</h2>
+            <p>Visitors</p>
+        </div>
 
-                {% for record in records %}
-
-                <tr>
-                    <td>{{ record.id }}</td>
-                    <td>{{ record.name }}</td>
-                    <td>{{ record.category }}</td>
-                    <td>{{ record.person_id or '-' }}</td>
-                    <td>{{ record.department or '-' }}</td>
-                    <td>{{ record.purpose or '-' }}</td>
-                    <td>{{ record.entry_time }}</td>
-                    <td>{{ record.exit_time or '-' }}</td>
-
-                    <td>
-                        {% if record.exit_time %}
-                            <span class="outside">Exited</span>
-                        {% else %}
-                            <span class="inside">Inside Campus</span>
-                        {% endif %}
-                    </td>
-
-                    <td>
-                        {% if not record.exit_time %}
-
-                        <form method="POST"
-                              action="/checkout/{{ record.id }}">
-
-                            <input type="hidden"
-                                   name="checkout_token"
-                                   value="{{ checkout_token }}">
-
-                            <button type="submit">Check Out</button>
-
-                        </form>
-
-                        {% else %}
-                            Completed
-                        {% endif %}
-                    </td>
-
-                </tr>
-
-                {% else %}
-
-                <tr>
-                    <td colspan="10">No records available.</td>
-                </tr>
-
-                {% endfor %}
-
-            </tbody>
-
-        </table>
+        <div class="summary-card">
+            <h2>
+                {{ visitors|selectattr("status", "equalto", "PENDING")|list|length }}
+            </h2>
+            <p>Pending Approvals</p>
+        </div>
 
     </div>
 
-    <footer>
-        <a href="/">Back to Home</a>
-    </footer>
+    <h2 class="section-title">Visitor Management</h2>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Visitor ID</th>
+                <th>Name</th>
+                <th>Purpose</th>
+                <th>Department</th>
+                <th>Registered (UTC)</th>
+                <th>Entry (UTC)</th>
+                <th>Exit (UTC)</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+        {% for visitor in visitors %}
+
+            <tr>
+                <td>VIS-{{ "%04d"|format(visitor.id) }}</td>
+                <td>{{ visitor.name }}</td>
+                <td>{{ visitor.purpose }}</td>
+                <td>{{ visitor.department }}</td>
+                <td>{{ visitor.registered_at }}</td>
+                <td>{{ visitor.entry_time or '-' }}</td>
+                <td>{{ visitor.exit_time or '-' }}</td>
+
+                <td>
+                    <span class="{{ visitor.status|lower }}">
+                        {{ visitor.status }}
+                    </span>
+                </td>
+
+                <td>
+
+                    {% if visitor.status in ['PENDING', 'APPROVED', 'INSIDE'] %}
+
+                    <form method="POST"
+                          class="visitor-actions"
+                          action="{{ url_for('visitor_action', visitor_id=visitor.id) }}">
+
+                        <input type="hidden"
+                               name="checkout_token"
+                               value="{{ checkout_token }}">
+
+                        {% if visitor.status == 'PENDING' %}
+
+                            <button type="submit"
+                                    class="approve-btn"
+                                    name="action"
+                                    value="approve">
+                                Approve
+                            </button>
+
+                            <button type="submit"
+                                    name="action"
+                                    value="reject">
+                                Reject
+                            </button>
+
+                        {% elif visitor.status == 'APPROVED' %}
+
+                            <button type="submit"
+                                    class="entry-btn"
+                                    name="action"
+                                    value="check_in">
+                                Check In
+                            </button>
+
+                        {% elif visitor.status == 'INSIDE' %}
+
+                            <button type="submit"
+                                    name="action"
+                                    value="check_out">
+                                Check Out
+                            </button>
+
+                        {% endif %}
+
+                    </form>
+
+                    {% elif visitor.status == 'COMPLETED' %}
+
+                        Visit Completed
+
+                    {% elif visitor.status == 'REJECTED' %}
+
+                        Entry Denied
+
+                    {% else %}
+
+                        No action available
+
+                    {% endif %}
+
+                </td>
+            </tr>
+
+        {% else %}
+
+            <tr>
+                <td colspan="9">No visitor records available.</td>
+            </tr>
+
+        {% endfor %}
+
+        </tbody>
+    </table>
+
+
+    <h2 class="section-title">Student and Faculty Records</h2>
+
+    <table>
+
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Person ID</th>
+                <th>Department</th>
+                <th>Purpose</th>
+                <th>Entry (UTC)</th>
+                <th>Exit (UTC)</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+        {% for record in records %}
+
+            <tr>
+                <td>{{ record.id }}</td>
+                <td>{{ record.name }}</td>
+                <td>{{ record.category }}</td>
+                <td>{{ record.person_id or '-' }}</td>
+                <td>{{ record.department or '-' }}</td>
+                <td>{{ record.purpose or '-' }}</td>
+                <td>{{ record.entry_time }}</td>
+                <td>{{ record.exit_time or '-' }}</td>
+
+                <td>
+                    {% if record.exit_time %}
+                        <span class="outside">Exited</span>
+                    {% else %}
+                        <span class="inside">Inside Campus</span>
+                    {% endif %}
+                </td>
+
+                <td>
+
+                    {% if not record.exit_time %}
+
+                    <form method="POST"
+                          action="/checkout/{{ record.id }}">
+
+                        <input type="hidden"
+                               name="checkout_token"
+                               value="{{ checkout_token }}">
+
+                        <button type="submit">Check Out</button>
+
+                    </form>
+
+                    {% else %}
+
+                        Completed
+
+                    {% endif %}
+
+                </td>
+            </tr>
+
+        {% else %}
+
+            <tr>
+                <td colspan="10">
+                    No student or faculty records available.
+                </td>
+            </tr>
+
+        {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<footer>
+    <a href="/">Back to Home</a>
+</footer>
 
 </body>
 </html>
