@@ -6,7 +6,9 @@ DB_NAME = Path(__file__).with_name("db.sqlite3")
 
 
 def init_db():
+
     with sqlite3.connect(DB_NAME) as conn:
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS records (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -21,25 +23,32 @@ def init_db():
         """)
 
 
-def record_entry(name, category, person_id="",
-                 department="", purpose=""):
+def record_entry(
+    name, category, person_id="",
+    department="", purpose=""
+):
 
     entry_time = datetime.now(timezone.utc).isoformat()
 
     with sqlite3.connect(DB_NAME) as conn:
+
         cursor = conn.execute("""
             INSERT INTO records
             (name, category, person_id, department,
              purpose, entry_time)
             VALUES (?, ?, ?, ?, ?, ?)
-        """, (name, category, person_id, department,
-              purpose, entry_time))
+        """, (
+            name, category, person_id,
+            department, purpose, entry_time
+        ))
 
         return cursor.lastrowid
 
 
 def get_records():
+
     with sqlite3.connect(DB_NAME) as conn:
+
         conn.row_factory = sqlite3.Row
 
         return conn.execute("""
@@ -57,7 +66,8 @@ def record_exit(record_id):
         cursor = conn.execute("""
             UPDATE records
             SET exit_time = ?
-            WHERE id = ? AND exit_time IS NULL
+            WHERE id = ?
+            AND exit_time IS NULL
         """, (exit_time, record_id))
 
         return cursor.rowcount == 1
