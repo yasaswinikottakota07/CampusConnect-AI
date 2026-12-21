@@ -218,6 +218,36 @@ document.getElementById("visitorForm")
             translations[lang][4] + ": " + data.department;
 
         result.textContent = message;
+        const demoLocations = {
+    "Accounts Department": "Admin Block - Ground Floor",
+    "Admission Office": "Admin Block - First Floor",
+    "Examination Cell": "Academic Block - Ground Floor",
+    "Placement Cell": "Training Block - First Floor",
+    "Principal Office": "Admin Block - Second Floor",
+    "Stores Department": "Service Block",
+    "Reception Desk": "Main Entrance"
+};
+
+const location = demoLocations[data.department] || "Reception Desk";
+
+const navigation = document.createElement("div");
+
+navigation.style.background = "#eaf4ff";
+navigation.style.padding = "15px";
+navigation.style.borderRadius = "10px";
+navigation.style.marginTop = "15px";
+navigation.style.color = "#164477";
+navigation.style.whiteSpace = "pre-line";
+
+navigation.textContent =
+    "📍 Demo Campus Navigation" + String.fromCharCode(10) +
+    "Main Gate → Security Desk → " + location +
+    String.fromCharCode(10) +
+    "Proceed only after security approval." +
+    String.fromCharCode(10) +
+    "Sample directions for demonstration only.";
+
+result.appendChild(navigation);
 
 const oldSlip = document.getElementById("visitorSlip");
 
