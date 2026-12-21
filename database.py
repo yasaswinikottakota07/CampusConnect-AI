@@ -46,3 +46,18 @@ def get_records():
             SELECT * FROM records
             ORDER BY id DESC
         """).fetchall()
+
+
+def record_exit(record_id):
+
+    exit_time = datetime.now(timezone.utc).isoformat()
+
+    with sqlite3.connect(DB_NAME) as conn:
+
+        cursor = conn.execute("""
+            UPDATE records
+            SET exit_time = ?
+            WHERE id = ? AND exit_time IS NULL
+        """, (exit_time, record_id))
+
+        return cursor.rowcount == 1
