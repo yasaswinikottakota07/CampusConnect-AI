@@ -1,10 +1,20 @@
 import os
 import secrets
 
-from flask import Flask, render_template, request, Response
-from database import init_db, record_entry, get_records
+from flask import Flask, render_template, request
+from flask import Response, redirect, session
+
+from database import init_db, record_entry
+from database import get_records, record_exit
 
 app = Flask(__name__)
+
+app.secret_key = (
+    os.environ.get("FLASK_SECRET_KEY")
+    or secrets.token_hex(32)
+)
+
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 init_db()
 
@@ -59,8 +69,7 @@ def faculty():
     return render_template("faculty.html")
 
 
-@app.route("/dashboard")
-def dashboard():
+def security_check():
 
     password = os.environ.get("SECURITY_PASSWORD")
     auth = request.authorization
@@ -82,12 +91,52 @@ def dashboard():
             {"WWW-Authenticate": 'Basic realm="Security Dashboard"'}
         )
 
+    return None
+
+
+@app.route("/dashboard")
+def dashboard():
+
+    denied = security_check()
+
+    if denied is not None:
+        return denied
+
     records = get_records()
 
+    if "checkout_token" not in session:
+        session["checkout_token"] = secrets.token_urlsafe(32)
+
     return Response(
-        render_template("dashboard.html", records=records),
+        render_template(
+            "dashboard.html",
+            records=records,
+            checkout_token=session["checkout_token"]
+        ),
         headers={"Cache-Control": "no-store"}
     )
+
+
+@app.route("/checkout/<int:record_id>", methods=["POST"])
+def checkout(record_id):
+
+    denied = security_check()
+
+    if denied is not None:
+        return denied
+
+    token = request.form.get("checkout_token", "")
+    expected = session.get("checkout_token", "")
+
+    if not expected or not secrets.compare_digest(
+        token.encode(), expected.encode()
+    ):
+        return "Invalid request. Refresh the dashboard.", 400
+
+    if not record_exit(record_id):
+        return "Record not found or already checked out.", 400
+
+    return redirect("/dashboard", code=303)
 
 
 if __name__ == "__main__":
