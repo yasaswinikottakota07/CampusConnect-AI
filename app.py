@@ -7,6 +7,8 @@ from flask import Response, redirect, session
 from database import init_db, record_entry
 from database import get_records, record_exit
 
+from registered_users import verify_student, verify_faculty
+
 app = Flask(__name__)
 
 app.secret_key = (
@@ -30,10 +32,20 @@ def student():
     if request.method == "POST":
 
         name = request.form.get("name", "").strip()
-        student_id = request.form.get("student_id", "").strip()
+
+        student_id = request.form.get(
+            "student_id", ""
+        ).strip().upper()
 
         if not name or not student_id:
             return "Please enter all details", 400
+
+        if not verify_student(student_id, name):
+            return """
+            <h1>Invalid Student Details!</h1>
+            <p>Please enter a registered name and ID.</p>
+            <a href="/student">Try Again</a>
+            """, 403
 
         record_entry(name, "Student", student_id)
 
@@ -52,13 +64,28 @@ def faculty():
     if request.method == "POST":
 
         name = request.form.get("name", "").strip()
-        faculty_id = request.form.get("faculty_id", "").strip()
-        department = request.form.get("department", "").strip()
+
+        faculty_id = request.form.get(
+            "faculty_id", ""
+        ).strip().upper()
+
+        department = request.form.get(
+            "department", ""
+        ).strip()
 
         if not name or not faculty_id or not department:
             return "Please enter all details", 400
 
-        record_entry(name, "Faculty", faculty_id, department)
+        if not verify_faculty(faculty_id, name, department):
+            return """
+            <h1>Invalid Faculty Details!</h1>
+            <p>Please check your name, ID and department.</p>
+            <a href="/faculty">Try Again</a>
+            """, 403
+
+        record_entry(
+            name, "Faculty", faculty_id, department
+        )
 
         return """
         <h1>Faculty Check-In Successful!</h1>
@@ -88,7 +115,10 @@ def security_check():
         return Response(
             "Security login required",
             401,
-            {"WWW-Authenticate": 'Basic realm="Security Dashboard"'}
+            {
+                "WWW-Authenticate":
+                'Basic realm="Security Dashboard"'
+            }
         )
 
     return None
