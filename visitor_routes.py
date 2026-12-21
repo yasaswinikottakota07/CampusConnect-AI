@@ -184,18 +184,59 @@ function listen(field) {
 
     recognition.start();
 }
+    
+   async function speak(message, onDone) {
+    const lang = document.getElementById("language").value;
 
-function speak(message) {
-    if (!window.speechSynthesis) return;
+    try {
+        if (lang === "en-IN" && window.speechSynthesis) {
+            await new Promise((resolve, reject) => {
+                const speech = new SpeechSynthesisUtterance(message);
+                speech.lang = lang;
+                speech.onend = resolve;
+                speech.onerror = reject;
+                window.speechSynthesis.speak(speech);
+            });
+        } else {
+            const response = await fetch("/assistant-voice", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    text: message,
+                    lang: lang
+                })
+            });
 
-    const speech = new SpeechSynthesisUtterance(message);
+            if (!response.ok) {
+                throw new Error("Voice generation failed");
+            }
 
-    speech.lang =
-        document.getElementById("language").value;
+            const blob = await response.blob();
+            const audioURL = URL.createObjectURL(blob);
+            const audio = new Audio(audioURL);
 
-    window.speechSynthesis.speak(speech);
+            try {
+                await new Promise((resolve, reject) => {
+                    audio.onended = resolve;
+                    audio.onerror = reject;
+                    audio.play().catch(reject);
+                });
+            } finally {
+                URL.revokeObjectURL(audioURL);
+            }
+        }
+    } catch (error) {
+        console.error(error);
+        document.getElementById("status").textContent =
+            "Audio unavailable. Please read the displayed guidance.";
+    } finally {
+        if (typeof onDone === "function") {
+            onDone();
+        }
+    }
 }
-
 document.getElementById("visitorForm")
 .addEventListener("submit", async function(event) {
 
@@ -247,6 +288,57 @@ navigation.textContent =
     String.fromCharCode(10) +
     "Sample directions for demonstration only.";
 
+const translatedLocations = {
+    "Accounts Department": [
+        "పరిపాలనా భవనం - గ్రౌండ్ ఫ్లోర్",
+        "प्रशासनिक भवन - भूतल"
+    ],
+    "Admission Office": [
+        "పరిపాలనా భవనం - మొదటి అంతస్తు",
+        "प्रशासनिक भवन - पहली मंजिल"
+    ],
+    "Examination Cell": [
+        "అకాడమిక్ బ్లాక్ - గ్రౌండ్ ఫ్లోర్",
+        "शैक्षणिक भवन - भूतल"
+    ],
+    "Placement Cell": [
+        "ట్రైనింగ్ బ్లాక్ - మొదటి అంతస్తు",
+        "प्रशिक्षण भवन - पहली मंजिल"
+    ],
+    "Principal Office": [
+        "పరిపాలనా భవనం - రెండవ అంతస్తు",
+        "प्रशासनिक भवन - दूसरी मंजिल"
+    ],
+    "Stores Department": [
+        "సర్వీస్ బ్లాక్",
+        "सेवा भवन"
+    ],
+    "Reception Desk": [
+        "ప్రధాన ప్రవేశ ద్వారం",
+        "मुख्य प्रवेश द्वार"
+    ]
+};
+
+const places = translatedLocations[data.department]
+    || translatedLocations["Reception Desk"];
+
+if (lang === "te-IN") {
+    navigation.textContent = [
+        "📍 నమూనా క్యాంపస్ మార్గదర్శకత్వం",
+        "ప్రధాన గేటు → సెక్యూరిటీ డెస్క్ → " + places[0],
+        "సెక్యూరిటీ అనుమతి తర్వాత మాత్రమే వెళ్లండి.",
+        "ఇవి ప్రదర్శన కోసం నమూనా మార్గాలు మాత్రమే."
+    ].join(String.fromCharCode(10));
+}
+
+if (lang === "hi-IN") {
+    navigation.textContent = [
+        "📍 नमूना कैंपस मार्गदर्शन",
+        "मुख्य द्वार → सुरक्षा डेस्क → " + places[1],
+        "सुरक्षा अनुमति के बाद ही आगे बढ़ें।",
+        "ये केवल प्रदर्शन के लिए नमूना दिशाएं हैं।"
+    ].join(String.fromCharCode(10));
+}
 result.appendChild(navigation);
 
 const oldSlip = document.getElementById("visitorSlip");
@@ -328,7 +420,7 @@ if (!document.getElementById("printStyle")) {
     document.head.appendChild(style);
 }
 
-        speak(message);
+        speak(message + ". " + navigation.textContent);
 
     } catch (error) {
         result.textContent = "Please try again.";
@@ -397,7 +489,7 @@ function startConversation() {
             }
         };
 
-        window.speechSynthesis.speak(voice);
+speak(question, voice.onend);
     }
 
     window.speechSynthesis.cancel();
@@ -459,6 +551,44 @@ def assistant_result():
     })
 
 
+@visitor_bp.route("/assistant-voice", methods=["POST"])
+def assistant_voice():
+    from gtts import gTTS
+    from io import BytesIO
+    from flask import send_file
+
+    data = request.get_json(silent=True) or {}
+
+    text = data.get("text", "")
+    lang = data.get("lang", "en-IN")
+
+    languages = {
+        "en-IN": "en",
+        "te-IN": "te",
+        "hi-IN": "hi"
+    }
+
+    if lang not in languages:
+        return jsonify({"error": "Unsupported language"}), 400
+
+    if not isinstance(text, str) or not text.strip() or len(text) > 1500:
+        return jsonify({"error": "Invalid text"}), 400
+
+    try:
+        audio = BytesIO()
+
+        gTTS(
+            text=text,
+            lang=languages[lang],
+            timeout=10
+        ).write_to_fp(audio)
+
+        audio.seek(0)
+
+        return send_file(audio, mimetype="audio/mpeg")
+
+    except Exception:
+        return jsonify({"error": "Voice generation failed"}), 502
 if __name__ == "__main__":
     app = Flask(__name__)
     app.register_blueprint(visitor_bp)
