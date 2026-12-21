@@ -20,7 +20,7 @@
         }
 
         th, td {
-            padding: 15px;
+            padding: 12px;
             border: 1px solid #ddd;
             text-align: center;
         }
@@ -40,8 +40,17 @@
         }
 
         .outside {
-            color: #64748b;
+            color: gray;
             font-weight: bold;
+        }
+
+        button {
+            background: #dc2626;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 6px;
+            cursor: pointer;
         }
     </style>
 </head>
@@ -58,6 +67,7 @@
         <h2>Total Records: {{ records|length }}</h2>
 
         <table>
+
             <thead>
                 <tr>
                     <th>ID</th>
@@ -66,15 +76,17 @@
                     <th>Person ID</th>
                     <th>Department</th>
                     <th>Purpose</th>
-                    <th>Entry Time (UTC)</th>
-                    <th>Exit Time (UTC)</th>
+                    <th>Entry (UTC)</th>
+                    <th>Exit (UTC)</th>
                     <th>Status</th>
+                    <th>Action</th>
                 </tr>
             </thead>
 
             <tbody>
 
                 {% for record in records %}
+
                 <tr>
                     <td>{{ record.id }}</td>
                     <td>{{ record.name }}</td>
@@ -92,17 +104,38 @@
                             <span class="inside">Inside Campus</span>
                         {% endif %}
                     </td>
+
+                    <td>
+                        {% if not record.exit_time %}
+
+                        <form method="POST"
+                              action="/checkout/{{ record.id }}">
+
+                            <input type="hidden"
+                                   name="checkout_token"
+                                   value="{{ checkout_token }}">
+
+                            <button type="submit">Check Out</button>
+
+                        </form>
+
+                        {% else %}
+                            Completed
+                        {% endif %}
+                    </td>
+
                 </tr>
 
                 {% else %}
 
                 <tr>
-                    <td colspan="9">No records available.</td>
+                    <td colspan="10">No records available.</td>
                 </tr>
 
                 {% endfor %}
 
             </tbody>
+
         </table>
 
     </div>
