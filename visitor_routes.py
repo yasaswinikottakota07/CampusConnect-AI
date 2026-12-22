@@ -1,6 +1,8 @@
 
 from flask import Flask, Blueprint, request, jsonify, render_template_string
 from assistant import detect_department
+from campus_navigation import (DESTINATIONS, CHECKPOINTS, NODES,
+                               build_route, choose_destination)
 
 visitor_bp = Blueprint("visitor", __name__)
 
@@ -74,12 +76,18 @@ button {
     color: #166534;
     font-weight: bold;
 }
+#routePanel { background:#edf5ff; padding:16px; border-radius:12px; margin-top:16px; color:#17457c; }
+#routePanel li { padding:8px 0; border-bottom:1px solid #dbe5f1; }
+#routePanel h2 { font-size:20px; margin-top:0; }
+#routePanel p { white-space:pre-line; }
+a { color:#17457c; }
 </style>
 </head>
 
 <body>
 
 <div class="card">
+    <a href="/">← Home</a>
     <h1>CampusConnect AI</h1>
     <p id="intro">Welcome to your digital campus receptionist</p>
 
@@ -107,12 +115,34 @@ button {
             🎤 Speak Purpose
         </button>
 
+        <label for="destination" id="destinationLabel">Destination (optional)</label>
+        <select id="destination" name="destination">
+            <option value="" data-te="స్వయంచాలక ఎంపిక" data-hi="स्वचालित चयन">Auto-detect from purpose</option>
+            {% for key, d in destinations.items() %}
+            <option value="{{ key }}" data-te="{{ d.names[1] }} – {{ d.room }}" data-hi="{{ d.names[2] }} – {{ d.room }}">{{ d.names[0] }} – {{ d.block[0] }}, {{ d.floor[0] }}, {{ d.room }}</option>
+            {% endfor %}
+        </select>
+        <label for="checkpoint" id="checkpointLabel">Current location (confirm manually)</label>
+        <select id="checkpoint" name="checkpoint">
+            {% for key in checkpoints %}
+            <option value="{{ key }}" data-te="{{ nodes[key][1] }}" data-hi="{{ nodes[key][2] }}">{{ nodes[key][0] }}</option>
+            {% endfor %}
+        </select>
+        <p id="demoNote">Demo room directory only. Actual campus locations must be verified with security.</p>
         <button type="submit" class="submit" id="submitButton">
             Get Guidance
         </button>
     </form>
 
     <p id="result" aria-live="polite"></p>
+    <section id="routePanel" hidden aria-live="polite">
+        <h2 id="routeTitle">Indoor navigation</h2>
+        <p id="routeDestination"></p>
+        <ol id="routeSteps"></ol>
+        <p id="routeWarning"></p>
+        <button type="button" id="updateRoute">Update from current location</button>
+        <button type="button" id="repeatRoute">🔊 Repeat directions</button>
+    </section>
     <p id="status" aria-live="polite"></p>
 </div>
 
@@ -150,6 +180,18 @@ function changeLanguage() {
     document.getElementById("nameLabel").textContent = t[1];
     document.getElementById("purposeLabel").textContent = t[2];
     document.getElementById("submitButton").textContent = t[3];
+    const i = ["en-IN", "te-IN", "hi-IN"].indexOf(lang);
+    const labels = [
+        ["Destination (optional)", "Current location (confirm manually)", "Indoor navigation", "Update from current location", "Repeat directions", "Demo room directory only. Verify real locations with security."],
+        ["గమ్యం (ఐచ్ఛికం)", "ప్రస్తుత స్థానం (మీరే ఎంచుకోండి)", "భవనం లోపల మార్గదర్శనం", "ప్రస్తుత స్థానం నుండి మార్గం", "మార్గదర్శనం మళ్లీ వినండి", "నమూనా గదుల జాబితా మాత్రమే. సెక్యూరిటీని సంప్రదించండి."],
+        ["गंतव्य (वैकल्पिक)", "वर्तमान स्थान (स्वयं चुनें)", "भवन के अंदर मार्गदर्शन", "वर्तमान स्थान से मार्ग", "दिशाएं फिर सुनें", "केवल नमूना कक्ष सूची। वास्तविक स्थान सुरक्षा से जांचें।"]
+    ][i];
+    ["destinationLabel","checkpointLabel","routeTitle","updateRoute","repeatRoute","demoNote"].forEach((id,n) => document.getElementById(id).textContent = labels[n]);
+    document.querySelectorAll("#destination option, #checkpoint option").forEach(option => {
+        if (!option.dataset.en) option.dataset.en = option.textContent;
+        option.textContent = option.dataset[["en","te","hi"][i]];
+    });
+    if (activeDestination) refreshRoute(false);
 }
 
 function listen(field) {
@@ -237,6 +279,48 @@ function listen(field) {
         }
     }
 }
+let activeDestination = null;
+let currentVoice = "";
+function showRoute(plan) {
+    activeDestination = plan.destination_id;
+    currentVoice = plan.voice;
+    document.getElementById("routePanel").hidden = false;
+    document.getElementById("routeDestination").textContent =
+        [plan.name, plan.block, plan.floor, "Room / గది / कमरा: " + plan.room].join(" · ");
+    const steps = document.getElementById("routeSteps");
+    steps.replaceChildren();
+    plan.steps.forEach(step => {
+        const item = document.createElement("li");
+        item.textContent = step;
+        steps.appendChild(item);
+    });
+    document.getElementById("routeWarning").textContent = plan.warning;
+}
+let routeRequest = 0;
+async function refreshRoute(readAloud) {
+    if (!activeDestination) return;
+    const requestId = ++routeRequest;
+    try {
+        const response = await fetch("{{ url_for('visitor.indoor_route') }}", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                destination: activeDestination,
+                checkpoint: document.getElementById("checkpoint").value,
+                lang: document.getElementById("language").value
+            })
+        });
+        if (!response.ok) throw new Error();
+        const plan = await response.json();
+        if (requestId !== routeRequest) return;
+        showRoute(plan);
+        if (readAloud) speak(plan.voice);
+    } catch (error) {
+        document.getElementById("status").textContent = "Could not update route. Please try again.";
+    }
+}
+document.getElementById("updateRoute").onclick = () => refreshRoute(true);
+document.getElementById("repeatRoute").onclick = () => speak(currentVoice);
 document.getElementById("visitorForm")
 .addEventListener("submit", async function(event) {
 
@@ -245,10 +329,16 @@ document.getElementById("visitorForm")
     const result = document.getElementById("result");
     const lang = document.getElementById("language").value;
 
+    const submit = document.getElementById("submitButton");
+    if (submit.disabled) return;
+    submit.disabled = true;
+    const form = new FormData(this);
+    form.set("lang", lang);
+    ++routeRequest;
     try {
         const response = await fetch(this.action, {
             method: "POST",
-            body: new FormData(this)
+            body: form
         });
 
         if (!response.ok) throw new Error();
@@ -259,87 +349,8 @@ document.getElementById("visitorForm")
             translations[lang][4] + ": " + data.department;
 
         result.textContent = message;
-        const demoLocations = {
-    "Accounts Department": "Admin Block - Ground Floor",
-    "Admission Office": "Admin Block - First Floor",
-    "Examination Cell": "Academic Block - Ground Floor",
-    "Placement Cell": "Training Block - First Floor",
-    "Principal Office": "Admin Block - Second Floor",
-    "Stores Department": "Service Block",
-    "Reception Desk": "Main Entrance"
-};
+        showRoute(data.navigation);
 
-const location = demoLocations[data.department] || "Reception Desk";
-
-const navigation = document.createElement("div");
-
-navigation.style.background = "#eaf4ff";
-navigation.style.padding = "15px";
-navigation.style.borderRadius = "10px";
-navigation.style.marginTop = "15px";
-navigation.style.color = "#164477";
-navigation.style.whiteSpace = "pre-line";
-
-navigation.textContent =
-    "📍 Demo Campus Navigation" + String.fromCharCode(10) +
-    "Main Gate → Security Desk → " + location +
-    String.fromCharCode(10) +
-    "Proceed only after security approval." +
-    String.fromCharCode(10) +
-    "Sample directions for demonstration only.";
-
-const translatedLocations = {
-    "Accounts Department": [
-        "పరిపాలనా భవనం - గ్రౌండ్ ఫ్లోర్",
-        "प्रशासनिक भवन - भूतल"
-    ],
-    "Admission Office": [
-        "పరిపాలనా భవనం - మొదటి అంతస్తు",
-        "प्रशासनिक भवन - पहली मंजिल"
-    ],
-    "Examination Cell": [
-        "అకాడమిక్ బ్లాక్ - గ్రౌండ్ ఫ్లోర్",
-        "शैक्षणिक भवन - भूतल"
-    ],
-    "Placement Cell": [
-        "ట్రైనింగ్ బ్లాక్ - మొదటి అంతస్తు",
-        "प्रशिक्षण भवन - पहली मंजिल"
-    ],
-    "Principal Office": [
-        "పరిపాలనా భవనం - రెండవ అంతస్తు",
-        "प्रशासनिक भवन - दूसरी मंजिल"
-    ],
-    "Stores Department": [
-        "సర్వీస్ బ్లాక్",
-        "सेवा भवन"
-    ],
-    "Reception Desk": [
-        "ప్రధాన ప్రవేశ ద్వారం",
-        "मुख्य प्रवेश द्वार"
-    ]
-};
-
-const places = translatedLocations[data.department]
-    || translatedLocations["Reception Desk"];
-
-if (lang === "te-IN") {
-    navigation.textContent = [
-        "📍 నమూనా క్యాంపస్ మార్గదర్శకత్వం",
-        "ప్రధాన గేటు → సెక్యూరిటీ డెస్క్ → " + places[0],
-        "సెక్యూరిటీ అనుమతి తర్వాత మాత్రమే వెళ్లండి.",
-        "ఇవి ప్రదర్శన కోసం నమూనా మార్గాలు మాత్రమే."
-    ].join(String.fromCharCode(10));
-}
-
-if (lang === "hi-IN") {
-    navigation.textContent = [
-        "📍 नमूना कैंपस मार्गदर्शन",
-        "मुख्य द्वार → सुरक्षा डेस्क → " + places[1],
-        "सुरक्षा अनुमति के बाद ही आगे बढ़ें।",
-        "ये केवल प्रदर्शन के लिए नमूना दिशाएं हैं।"
-    ].join(String.fromCharCode(10));
-}
-result.appendChild(navigation);
 
 const oldSlip = document.getElementById("visitorSlip");
 
@@ -377,6 +388,7 @@ const details = [
     "Name: " + data.name,
     "Purpose: " + data.purpose,
     (symbols[data.department] || "ℹ️") + " " + data.department,
+    "Demo destination: " + data.navigation.block + ", " + data.navigation.floor + ", " + data.navigation.room,
     "Status: Pending Security Approval",
     "Security Desk → Approval → Destination",
     "Not valid for entry until approved."
@@ -420,10 +432,12 @@ if (!document.getElementById("printStyle")) {
     document.head.appendChild(style);
 }
 
-        speak(message + ". " + navigation.textContent);
+        speak(data.navigation.voice);
 
     } catch (error) {
         result.textContent = "Please try again.";
+    } finally {
+        submit.disabled = false;
     }
 });
 
@@ -519,7 +533,18 @@ document.getElementById("language")
 
 </body>
 </html>
-""")
+""", destinations=DESTINATIONS, checkpoints=CHECKPOINTS, nodes=NODES)
+
+
+@visitor_bp.route("/indoor-route", methods=["POST"])
+def indoor_route():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or any(not isinstance(data.get(k), str) for k in ("destination", "checkpoint", "lang")):
+        return jsonify({"error": "Invalid route request"}), 400
+    try:
+        return jsonify(build_route(data["destination"], data["checkpoint"], data["lang"]))
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
 
 
 @visitor_bp.route("/assistant-result", methods=["POST"])
@@ -536,7 +561,14 @@ def assistant_result():
     if len(name) > 100 or len(purpose) > 300:
         return jsonify({"error": "Details too long"}), 400
 
-    department = detect_department(purpose)
+    try:
+        destination, unknown = choose_destination(
+            purpose, request.form.get("destination", ""), detect_department(purpose))
+        navigation = build_route(destination, request.form.get("checkpoint", "gate"),
+                                 request.form.get("lang", "en-IN"), unknown)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    department = DESTINATIONS[destination]["department"]
 
     visitor_id = register_visitor(
         name, purpose, department
@@ -547,7 +579,8 @@ def assistant_result():
         "name": name,
         "purpose": purpose,
         "department": department,
-        "status": "PENDING"
+        "status": "PENDING",
+        "navigation": navigation
     })
 
 
